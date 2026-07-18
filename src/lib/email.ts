@@ -2,8 +2,12 @@ import { getConfig } from '../config.js'
 
 export async function sendOtpEmail(to: string, code: string): Promise<void> {
   const { email, env } = getConfig()
-  const subject = 'Tu codigo de acceso a DecodificaTuDocumento'
-  const body = `Tu codigo de acceso es: ${code}\nExpira en 10 minutos.`
+  const subject = 'Tu codigo de acceso a ConSentido'
+  const body =
+    `Tu codigo de acceso a ConSentido es: ${code}\n` +
+    `Expira en 10 minutos.\n\n` +
+    `ConSentido - lo que tus documentos no te dicen.\n` +
+    `Un producto de Nothing Sense.`
 
   if (env !== 'production' || !email.smtpHost) {
     console.log(`[dev] OTP for ${to}: ${code}`)

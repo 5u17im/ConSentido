@@ -4,30 +4,58 @@ import { getConfig } from '../config.js'
 export const DOC_LABELS: Record<string, string> = {
   medical_bill: 'recibo medico',
   job_offer: 'oferta de trabajo',
+  utility_bill: 'factura de servicio (luz, agua, gas, internet, telefono)',
+  contract: 'contrato (alquiler, servicio, membresia)',
+  bank_charge: 'recargo o comision bancaria',
+  suspicious_message: 'mensaje sospechoso (SMS, WhatsApp, correo de estafa)',
 }
 
 export const analysisResultSchema = z.object({
+  veredicto: z.enum(['ok', 'atencion', 'riesgo']),
   explicacion: z.string().min(1),
   puntos_clave: z.array(z.string()).min(1).max(8),
   proximos_pasos: z.array(z.string()).min(1).max(8),
   bandera_riesgo: z.string().min(1),
+  monto_en_riesgo: z.number().nullable(),
+  por_que_abusivo: z.string().nullable(),
+  fecha_limite: z.string().nullable(),
+  resumen_ejecutivo: z.string().min(1),
+  plantillas_accion: z
+    .array(z.object({ titulo: z.string().min(1), texto: z.string().min(1) }))
+    .min(1)
+    .max(4),
 })
 
 export type AnalysisResult = z.infer<typeof analysisResultSchema>
 
 const SYSTEM_PROMPT = [
-  'Eres un asistente que explica documentos confusos para consumidores.',
-  'Recibes el texto de un documento y devuelves una explicacion clara en espanol,',
-  'llana y accionable. No das asesoramiento legal ni medico profesional;',
-  'si algo requiere atencion profesional, indicarlo en bandera_riesgo.',
-  'Responde UNICAMENTE con un objeto JSON valido, sin texto adicional,',
-  'con esta forma exacta:',
+  'Eres ConSentido, un asistente que protege a consumidores frente a documentos',
+  'y mensajes confusos. Recibes el texto de un documento y devuelves un analisis',
+  'claro en espanol, llano y accionable.',
+  'Tu objetivo principal es DETECTAR si el usuario esta perdiendo o va a perder',
+  'dinero: sobrecostos, cargos ocultos, comisiones abusivas, clausulas leoninas,',
+  'estafas o recargos por pagar tarde. Cuando encuentres un monto en riesgo,',
+  'estimalo en la moneda local y explicas POR QUE es abusivo o inusual.',
+  'Si no hay riesgo, dilo claramente y explica el documento igualmente.',
+  'No das asesoramiento legal ni medico profesional; si algo requiere atencion',
+  'profesional, indicarlo en bandera_riesgo.',
+  'Responde UNICAMENTE con un objeto JSON valido, sin texto adicional, con:',
   '{',
+  '  "veredicto": "ok" | "atencion" | "riesgo",',
   '  "explicacion": string,',
   '  "puntos_clave": string[],',
   '  "proximos_pasos": string[],',
-  '  "bandera_riesgo": string',
+  '  "bandera_riesgo": string,',
+  '  "monto_en_riesgo": number | null,',
+  '  "por_que_abusivo": string | null,',
+  '  "fecha_limite": string | null,',
+  '  "resumen_ejecutivo": string,',
+  '  "plantillas_accion": [{"titulo": string, "texto": string}]',
   '}',
+  'Reglas: monto_en_riesgo es el dinero estimado en riesgo (numero) o null.',
+  'por_que_abusivo explica por que es abusivo/sobrecosto o null si no aplica.',
+  'fecha_limite es una fecha ISO (YYYY-MM-DD) de vencimiento o recargo, o null.',
+  'plantillas_accion son textos listos para copiar (responder, reclamar, bloquear).',
 ].join(' ')
 
 interface ChatMessage {
@@ -108,4 +136,18 @@ export async function analyzeDocument(
     throw new Error('La respuesta de la IA no cumple el formato esperado.')
   }
   return result.data
+}
+
+const CLASSIFY_PROMPT =
+  'Clasifica el texto en uno de estos tipos y responde SOLO la palabra clave:' +
+  ' medical_bill, job_offer, utility_bill, contract, bank_charge, suspicious_message.' +
+  ' Si no encaja en ninguno, responde "contract".'
+
+export async function classifyDocType(content: string): Promise<string> {
+  const raw = await callModel([
+    { role: 'system', content: CLASSIFY_PROMPT },
+    { role: 'user', content: `Texto:\n"""\n${content}\n"""` },
+  ])
+  const key = raw.trim().toLowerCase().replace(/[^a-z_]/g, '')
+  return DOC_LABELS[key] ? key : 'contract'
 }

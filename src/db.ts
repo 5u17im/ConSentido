@@ -7,6 +7,8 @@ export interface UserRow {
   id: string
   email: string
   stripe_customer_id: string | null
+  plan: string
+  analysis_count: number
   created_at: number
 }
 
@@ -16,6 +18,10 @@ export interface AnalysisRow {
   doc_type: string
   result_json: string | null
   paid: number
+  verdict: string | null
+  risk_amount: number | null
+  deadline: number | null
+  doc_title: string | null
   created_at: number
 }
 
@@ -46,6 +52,8 @@ export function migrate(db: Database.Database): void {
       id TEXT PRIMARY KEY,
       email TEXT UNIQUE NOT NULL,
       stripe_customer_id TEXT,
+      plan TEXT NOT NULL DEFAULT 'free',
+      analysis_count INTEGER NOT NULL DEFAULT 0,
       created_at INTEGER NOT NULL
     );
 
@@ -55,20 +63,49 @@ export function migrate(db: Database.Database): void {
       doc_type TEXT NOT NULL,
       result_json TEXT,
       paid INTEGER NOT NULL DEFAULT 0,
+      verdict TEXT,
+      risk_amount INTEGER,
+      deadline INTEGER,
+      doc_title TEXT,
       created_at INTEGER NOT NULL,
       FOREIGN KEY (user_id) REFERENCES users(id)
     );
 
     CREATE INDEX IF NOT EXISTS idx_analyses_user ON analyses(user_id);
+    CREATE INDEX IF NOT EXISTS idx_analyses_deadline ON analyses(deadline);
   `)
+  ensureAnalysisColumns(db)
+  ensureUserColumns(db)
+}
+
+function ensureAnalysisColumns(db: Database.Database): void {
+  const cols = db.prepare('PRAGMA table_info(analyses)').all() as { name: string }[]
+  const has = new Set(cols.map((c) => c.name))
+  const add = (name: string, type: string) => {
+    if (!has.has(name)) db.exec(`ALTER TABLE analyses ADD COLUMN ${name} ${type}`)
+  }
+  add('verdict', 'TEXT')
+  add('risk_amount', 'INTEGER')
+  add('deadline', 'INTEGER')
+  add('doc_title', 'TEXT')
+}
+
+function ensureUserColumns(db: Database.Database): void {
+  const cols = db.prepare('PRAGMA table_info(users)').all() as { name: string }[]
+  const has = new Set(cols.map((c) => c.name))
+  const add = (name: string, type: string) => {
+    if (!has.has(name)) db.exec(`ALTER TABLE users ADD COLUMN ${name} ${type}`)
+  }
+  add('plan', "TEXT NOT NULL DEFAULT 'free'")
+  add('analysis_count', 'INTEGER NOT NULL DEFAULT 0')
 }
 
 export function createUser(email: string): UserRow {
   const id = crypto.randomUUID()
   const db = getDb()
   db.prepare(
-    'INSERT INTO users (id, email, created_at) VALUES (?, ?, ?)',
-  ).run(id, email, Date.now())
+    'INSERT INTO users (id, email, plan, analysis_count, created_at) VALUES (?, ?, ?, 0, ?)',
+  ).run(id, email, 'free', Date.now())
   return getUserByEmail(email)!
 }
 
@@ -82,6 +119,22 @@ export function getUserById(id: string): UserRow | undefined {
   return getDb().prepare('SELECT * FROM users WHERE id = ?').get(id) as
     | UserRow
     | undefined
+}
+
+export function incrementAnalysisCount(userId: string): void {
+  getDb()
+    .prepare('UPDATE users SET analysis_count = analysis_count + 1 WHERE id = ?')
+    .run(userId)
+}
+
+export function setUserPlan(userId: string, plan: string): void {
+  getDb().prepare('UPDATE users SET plan = ? WHERE id = ?').run(plan, userId)
+}
+
+export function getUserByStripeCustomer(stripeCustomerId: string): UserRow | undefined {
+  return getDb()
+    .prepare('SELECT * FROM users WHERE stripe_customer_id = ?')
+    .get(stripeCustomerId) as UserRow | undefined
 }
 
 export function setStripeCustomer(userId: string, stripeCustomerId: string): void {
@@ -106,9 +159,30 @@ export function getAnalysisById(id: string): AnalysisRow | undefined {
 }
 
 export function setAnalysisResult(id: string, resultJson: string): void {
-  getDb()
-    .prepare('UPDATE analyses SET result_json = ? WHERE id = ?')
-    .run(resultJson, id)
+  const db = getDb()
+  let verdict: string | null = null
+  let riskAmount: number | null = null
+  let deadline: number | null = null
+  try {
+    const parsed = JSON.parse(resultJson) as {
+      veredicto?: string
+      monto_en_riesgo?: number | null
+      fecha_limite?: string | null
+    }
+    verdict = parsed.veredicto ?? null
+    if (typeof parsed.monto_en_riesgo === 'number') {
+      riskAmount = Math.round(parsed.monto_en_riesgo)
+    }
+    if (parsed.fecha_limite) {
+      const t = Date.parse(parsed.fecha_limite)
+      if (!Number.isNaN(t)) deadline = t
+    }
+  } catch {
+    // Si no se puede parsear, igual guardamos el JSON.
+  }
+  db.prepare(
+    'UPDATE analyses SET result_json = ?, verdict = ?, risk_amount = ?, deadline = ? WHERE id = ?',
+  ).run(resultJson, verdict, riskAmount, deadline, id)
 }
 
 export function markAnalysisPaid(id: string): void {

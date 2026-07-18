@@ -9,9 +9,14 @@ import {
   createAnalysis,
   getAnalysisById,
   getUserById,
+  getUserByEmail,
+  getUserByStripeCustomer,
+  incrementAnalysisCount,
   listAnalysesForUser,
   markAnalysisPaid,
   setAnalysisResult,
+  setStripeCustomer,
+  setUserPlan,
 } from './db.js'
 import {
   createSessionToken,
@@ -21,8 +26,8 @@ import {
   verifySessionToken,
 } from './auth.js'
 import { sendOtpEmail } from './lib/email.js'
-import { analyzeDocument } from './lib/ai.js'
-import { createCheckoutSession, getStripe } from './lib/stripe.js'
+import { analyzeDocument, classifyDocType } from './lib/ai.js'
+import { createCheckoutSession, createSubscriptionSession, getStripe } from './lib/stripe.js'
 
 function authMiddleware(c: any, next: () => any) {
   const ctx: any = c
@@ -91,10 +96,27 @@ export function createApp() {
       return c.json({ error: validation.error }, 400)
     }
     const userId = (c as any).get('userId') as string
-    const analysis = createAnalysis(userId, validation.value.docType)
+    const user = getUserById(userId)
+    if (user && user.plan === 'free' && user.analysis_count >= getConfig().freeLimit) {
+      return c.json(
+        {
+          error: 'Alcanzaste tus analisis gratis. Suscribite para continuar.',
+          upgrade: true,
+          freeLimit: getConfig().freeLimit,
+          price: getConfig().subscription.amount,
+          currency: getConfig().subscription.currency,
+        },
+        402,
+      )
+    }
+    const requestedType = validation.value.docType
+    const docType =
+      requestedType === 'auto' ? await classifyDocType(validation.value.content) : requestedType
+    const analysis = createAnalysis(userId, docType)
     try {
-      const result = await analyzeDocument(validation.value.docType, validation.value.content)
+      const result = await analyzeDocument(docType, validation.value.content)
       setAnalysisResult(analysis.id, JSON.stringify(result))
+      incrementAnalysisCount(userId)
     } catch (err) {
       console.error('analyze failed:', err)
       return c.json({ error: 'No se pudo analizar el documento. Intenta mas tarde.' }, 502)
@@ -110,6 +132,12 @@ export function createApp() {
       return c.json({ error: 'Analisis no encontrado.' }, 404)
     }
     const session = await createCheckoutSession(analysisId, (c as any).get('userEmail') as string)
+    return c.json({ ok: true, url: session.url, sessionId: session.id })
+  })
+
+  app.post('/api/subscribe', authMiddleware, rateLimit(), async (c) => {
+    const email = (c as any).get('userEmail') as string
+    const session = await createSubscriptionSession(email)
     return c.json({ ok: true, url: session.url, sessionId: session.id })
   })
 
@@ -130,6 +158,33 @@ export function createApp() {
       const analysisId = event.data.object.metadata?.analysis_id
       if (analysisId) markAnalysisPaid(analysisId)
     }
+    if (event.type === 'customer.subscription.created' || event.type === 'customer.subscription.updated' || event.type === 'customer.subscription.deleted') {
+      const sub = event.data.object
+      const customerId = sub.customer as string
+      let user = getUserByStripeCustomer(customerId)
+      if (!user) {
+        try {
+          const cust = (await getStripe().customers.retrieve(customerId)) as { email?: string }
+          if (cust.email) user = getUserByEmail(cust.email)
+        } catch {
+          // ignore
+        }
+      }
+      if (user) {
+        setStripeCustomer(user.id, customerId)
+        if (event.type === 'customer.subscription.deleted') {
+          setUserPlan(user.id, 'free')
+        } else {
+          const status = sub.status
+          setUserPlan(user.id, status === 'active' || status === 'trialing' ? 'pro' : 'free')
+        }
+      }
+    }
+    if (event.type === 'customer.subscription.deleted') {
+      const sub = event.data.object
+      const user = getUserByStripeCustomer(sub.customer)
+      if (user) setUserPlan(user.id, 'free')
+    }
     return c.json({ received: true })
   })
 
@@ -138,9 +193,32 @@ export function createApp() {
     const items = listAnalysesForUser(userId).map((a) => ({
       id: a.id,
       docType: a.doc_type,
+      docTitle: a.doc_title,
       paid: Boolean(a.paid),
+      verdict: a.verdict,
+      riskAmount: a.risk_amount,
+      deadline: a.deadline,
       createdAt: a.created_at,
     }))
+    return c.json({ ok: true, items })
+  })
+
+  app.get('/api/alerts', authMiddleware, (c) => {
+    const userId = (c as any).get('userId') as string
+    const windowMs = getConfig().alertWindowDays * 24 * 60 * 60 * 1000
+    const now = Date.now()
+    const limit = now + windowMs
+    const items = listAnalysesForUser(userId)
+      .filter((a) => a.deadline !== null && a.deadline >= now && a.deadline <= limit)
+      .map((a) => ({
+        id: a.id,
+        docType: a.doc_type,
+        docTitle: a.doc_title,
+        verdict: a.verdict,
+        riskAmount: a.risk_amount,
+        deadline: a.deadline,
+        daysLeft: a.deadline ? Math.ceil((a.deadline - now) / (24 * 60 * 60 * 1000)) : null,
+      }))
     return c.json({ ok: true, items })
   })
 

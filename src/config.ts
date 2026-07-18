@@ -1,4 +1,7 @@
 import 'node:process'
+import { config as loadDotenv } from 'dotenv'
+
+loadDotenv()
 
 function required(name: string, fallback?: string): string {
   const value = process.env[name] ?? fallback
@@ -51,6 +54,14 @@ function buildConfig() {
     windowMs: Number(optional('RATE_LIMIT_WINDOW_MS', '60000')),
     maxPerIp: Number(optional('RATE_LIMIT_MAX_PER_IP', '30')),
     maxPerUser: Number(optional('RATE_LIMIT_MAX_PER_USER', '20')),
+  },
+
+  freeLimit: Number(optional('FREE_LIMIT', '3')),
+  alertWindowDays: Number(optional('ALERT_WINDOW_DAYS', '14')),
+  subscription: {
+    amount: Number(optional('SUBSCRIPTION_AMOUNT', '17000')),
+    currency: optional('SUBSCRIPTION_CURRENCY', 'ars'),
+    priceId: optional('SUBSCRIPTION_PRICE_ID', ''),
   },
   }
 }

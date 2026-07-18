@@ -8,10 +8,16 @@ beforeEach(() => {
 describe('analysisResultSchema', () => {
   it('accepts a well-formed result', () => {
     const ok = analysisResultSchema.safeParse({
+      veredicto: 'ok',
       explicacion: 'Esto es un recibo.',
       puntos_clave: ['Monto: $50'],
       proximos_pasos: ['Revisa con tu aseguradora'],
       bandera_riesgo: 'Ninguno',
+      monto_en_riesgo: null,
+      por_que_abusivo: null,
+      fecha_limite: null,
+      resumen_ejecutivo: 'Recibo de $50 sin riesgo.',
+      plantillas_accion: [{ titulo: 'Consultar', texto: 'Quisiera saber...' }],
     })
     expect(ok.success).toBe(true)
   })
@@ -30,10 +36,16 @@ describe('analyzeDocument', () => {
         ok: true,
         json: async () => ({
           choices: [{ message: { content: JSON.stringify({
+            veredicto: 'ok',
             explicacion: 'Recibo de $50.',
             puntos_clave: ['Monto: $50'],
             proximos_pasos: ['Llama a tu aseguradora'],
             bandera_riesgo: 'Ninguno',
+            monto_en_riesgo: null,
+            por_que_abusivo: null,
+            fecha_limite: null,
+            resumen_ejecutivo: 'Recibo de $50 sin riesgo.',
+            plantillas_accion: [{ titulo: 'Consultar', texto: 'Quisiera saber...' }],
           }) } }],
         }),
       })) as unknown as typeof fetch,

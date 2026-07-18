@@ -32,3 +32,26 @@ export async function createCheckoutSession(analysisId: string, customerEmail: s
     cancel_url: stripe.cancelUrl,
   })
 }
+
+export async function createSubscriptionSession(customerEmail: string) {
+  const { stripe, subscription } = getConfig()
+  const session = await getStripe().checkout.sessions.create({
+    mode: 'subscription',
+    payment_method_types: ['card'],
+    line_items: subscription.priceId
+      ? [{ price: subscription.priceId, quantity: 1 }]
+      : [{
+          price_data: {
+            currency: subscription.currency,
+            product_data: { name: 'ConSentido - Suscripcion mensual' },
+            unit_amount: subscription.amount,
+            recurring: { interval: 'month' },
+          },
+          quantity: 1,
+        }],
+    customer_email: customerEmail,
+    success_url: `${stripe.successUrl}?subscribed=1`,
+    cancel_url: stripe.cancelUrl,
+  })
+  return session
+}

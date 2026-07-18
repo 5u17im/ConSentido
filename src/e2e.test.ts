@@ -15,12 +15,18 @@ beforeEach(() => {
         return {
           ok: true,
           json: async () => ({
-            choices: [{ message: { content: JSON.stringify({
-              explicacion: 'Recibo de $50.',
-              puntos_clave: ['Monto: $50'],
-              proximos_pasos: ['Llama a tu aseguradora'],
-              bandera_riesgo: 'Ninguno',
-            }) } }],
+          choices: [{ message: { content: JSON.stringify({
+            veredicto: 'ok',
+            explicacion: 'Recibo de $50.',
+            puntos_clave: ['Monto: $50'],
+            proximos_pasos: ['Llama a tu aseguradora'],
+            bandera_riesgo: 'Ninguno',
+            monto_en_riesgo: null,
+            por_que_abusivo: null,
+            fecha_limite: null,
+            resumen_ejecutivo: 'Recibo de $50 sin riesgo.',
+            plantillas_accion: [{ titulo: 'Consultar', texto: 'Quisiera saber...' }],
+          }) } }],
           }),
         } as unknown as Response
       }

@@ -49,7 +49,7 @@ describe('validate analyze input', () => {
   })
 
   it('schema rejects oversized content', () => {
-    const r = analyzeInputSchema.safeParse({ docType: 'job_offer', content: 'x'.repeat(9000) })
+    const r = analyzeInputSchema.safeParse({ docType: 'job_offer', content: 'x'.repeat(21000) })
     expect(r.success).toBe(false)
   })
 })

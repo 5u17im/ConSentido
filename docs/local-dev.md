@@ -93,10 +93,10 @@ TOKEN=$(curl -X POST localhost:3000/api/auth/verify \
   -H "Content-Type: application/json" \
   -d '{"email":"test@example.com","code":"ABC123"}' | python -c "import sys,json;print(json.load(sys.stdin)['token'])")
 
-# 3. Analizar (requiere IA configurada)
+# 3. Analizar (docType "auto" lo detecta solo; requiere IA configurada)
 curl -X POST localhost:3000/api/analyze \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"docType":"medical_bill","content":"PACIENTE: Juan. MONTO: $50. FECHA: 2026-07-01. Paguese antes del 2026-07-15 o recargo 10%."}'
+  -d '{"docType":"auto","content":"RECIBO FARMACIA total $12000. Cargo envio $3500 no informado. Vence 2026-07-20 o recargo 10%."}'
 # Devuelve: {"ok":true,"analysisId":"...","paid":false}
 
 # 4. Crear sesion de pago (requiere Stripe test)
@@ -104,6 +104,15 @@ curl -X POST localhost:3000/api/checkout \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"analysisId":"<id anterior>"}'
 # Devuelve: {"ok":true,"url":"https://checkout.stripe.com/...","sessionId":"..."}
+
+# 5. Suscribirse (tras 3 gratis, el analyze devuelve 402 upgrade)
+curl -X POST localhost:3000/api/subscribe \
+  -H "Authorization: Bearer $TOKEN"
+# Devuelve: {"ok":true,"url":"https://checkout.stripe.com/...","sessionId":"..."}
+
+# 6. Historial y alertas
+curl localhost:3000/api/history -H "Authorization: Bearer $TOKEN"
+curl localhost:3000/api/alerts -H "Authorization: Bearer $TOKEN"
 ```
 
 ## 6. Verificar salud
