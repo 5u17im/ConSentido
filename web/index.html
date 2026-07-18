@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DecodificaTuDocumento</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>DecodificaTuDocumento</h1>
+      <p>Pega un documento confuso. Recibe una explicacion clara y que hacer a continuacion.</p>
+    </header>
+
+    <section id="auth" class="card">
+      <h2>Accede con tu correo</h2>
+      <label for="email">Correo electronico</label>
+      <input id="email" type="email" placeholder="tu@correo.com" autocomplete="email" />
+      <button id="requestBtn">Enviar codigo</button>
+      <div id="otpBox" class="hidden">
+        <label for="code">Codigo de 6 caracteres</label>
+        <input id="code" type="text" inputmode="text" maxlength="6" placeholder="123456" />
+        <button id="verifyBtn" class="secondary">Confirmar</button>
+      </div>
+      <div id="authNotice"></div>
+    </section>
+
+    <section id="app" class="card hidden">
+      <h2>Nuevo analisis</h2>
+      <label for="docType">Tipo de documento</label>
+      <select id="docType">
+        <option value="medical_bill">Recibo medico</option>
+        <option value="job_offer">Oferta de trabajo</option>
+      </select>
+      <label for="content">Texto del documento</label>
+      <textarea id="content" placeholder="Pega aqui el texto de tu recibo, oferta o carta..."></textarea>
+      <button id="analyzeBtn">Analizar y pagar</button>
+      <div id="analyzeNotice"></div>
+    </section>
+
+    <section id="history" class="card hidden">
+      <h2>Tus analisis</h2>
+      <div id="historyList"></div>
+    </section>
+
+    <section id="result" class="card hidden">
+      <h2>Resultado</h2>
+      <div id="resultBody"></div>
+    </section>
+
+    <p class="disclaimer">
+      Esta herramienta ofrece una explicacion orientativa y no constituye asesoramiento
+      legal ni medico profesional. Ante dudas importantes, consulta a un profesional.
+    </p>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
