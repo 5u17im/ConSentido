@@ -1,4 +1,6 @@
 import Database from 'better-sqlite3'
+import { mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { getConfig } from './config.js'
 
 export interface UserRow {
@@ -29,6 +31,7 @@ export function getDb(): Database.Database {
   if (_db) return _db
   const cfg = getConfig()
   const path = cfg.env === 'test' ? ':memory:' : dbPathFromUrl(cfg.dbUrl)
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
   const db = new Database(path)
   db.pragma('journal_mode = WAL')
   db.pragma('foreign_keys = ON')

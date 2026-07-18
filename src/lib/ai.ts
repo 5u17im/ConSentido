@@ -37,19 +37,29 @@ interface ChatMessage {
 
 async function callModel(messages: ChatMessage[]): Promise<string> {
   const { ai } = getConfig()
-  const res = await fetch(`${ai.baseUrl}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${ai.apiKey}`,
-    },
-    body: JSON.stringify({
+  const baseUrl = ai.baseUrl.replace(/\/+$/, '')
+  const buildBody = (withJsonFormat: boolean) =>
+    JSON.stringify({
       model: ai.model,
       messages,
       temperature: 0.2,
-      response_format: { type: 'json_object' },
-    }),
-  })
+      ...(withJsonFormat ? { response_format: { type: 'json_object' } } : {}),
+    })
+
+  const tryRequest = async (withJsonFormat: boolean): Promise<Response> =>
+    fetch(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ai.apiKey}`,
+      },
+      body: buildBody(withJsonFormat),
+    })
+
+  let res = await tryRequest(false)
+  if (!res.ok && (res.status === 400 || res.status === 404)) {
+    res = await tryRequest(true)
+  }
   if (!res.ok) {
     throw new Error(`AI provider error: ${res.status}`)
   }
@@ -57,6 +67,24 @@ async function callModel(messages: ChatMessage[]): Promise<string> {
     choices?: { message?: { content?: string } }[]
   }
   return data.choices?.[0]?.message?.content ?? ''
+}
+
+function parseJsonRobust(raw: string): unknown {
+  const trimmed = raw.trim()
+  try {
+    return JSON.parse(trimmed)
+  } catch {
+    // Algunos proveedores envuelven el JSON en markdown: ```json ... ```
+    const fence = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i)
+    if (fence && fence[1]) return JSON.parse(fence[1])
+    // O hay texto suelto alrededor del objeto JSON
+    const start = trimmed.indexOf('{')
+    const end = trimmed.lastIndexOf('}')
+    if (start !== -1 && end !== -1 && end > start) {
+      return JSON.parse(trimmed.slice(start, end + 1))
+    }
+    throw new Error('Respuesta no es JSON valido.')
+  }
 }
 
 export async function analyzeDocument(
@@ -71,7 +99,7 @@ export async function analyzeDocument(
   ])
   let parsed: unknown
   try {
-    parsed = JSON.parse(raw)
+    parsed = parseJsonRobust(raw)
   } catch {
     throw new Error('La IA devolvio una respuesta no valida.')
   }

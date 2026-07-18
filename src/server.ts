@@ -95,7 +95,8 @@ export function createApp() {
     try {
       const result = await analyzeDocument(validation.value.docType, validation.value.content)
       setAnalysisResult(analysis.id, JSON.stringify(result))
-    } catch {
+    } catch (err) {
+      console.error('analyze failed:', err)
       return c.json({ error: 'No se pudo analizar el documento. Intenta mas tarde.' }, 502)
     }
     return c.json({ ok: true, analysisId: analysis.id, paid: false })
@@ -160,7 +161,11 @@ export function createApp() {
   return app
 }
 
-const isMain = process.argv[1] && import.meta.url === `file://${process.argv[1]}`
+const isMain =
+  process.argv[1] !== undefined &&
+  (import.meta.url === `file://${process.argv[1]}` ||
+    import.meta.url === `file:///${process.argv[1].replace(/\\/g, '/')}` ||
+    import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/')))
 if (isMain) {
   const app = createApp()
   const port = getConfig().port
